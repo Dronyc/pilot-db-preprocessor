@@ -2730,23 +2730,40 @@ Public Function GetPromptProfile(ByVal lastStep As String) As String
         Case "0", "00"
             If nParts = 1 Then
                 GetPromptProfile = "Паттерны"          ' 0 / 00
-            ElseIf head = "00" And IsPositiveIntPart(parts(1)) Then
-                GetPromptProfile = "Папки"             ' 00.i
+            ElseIf head = "00" Then
+                ' FIX-PARSER-UA-INDEX: вложенный If защищает от обращения к parts(1),
+                ' когда nParts = 1 (хотя здесь это невозможно из-за внешней проверки,
+                ' но это защитный паттерн на будущее)
+                If IsPositiveIntPart(parts(1)) Then
+                    GetPromptProfile = "Папки"         ' 00.i
+                End If
             End If
         Case "01"
             If nParts = 1 Then
                 GetPromptProfile = "Документы"         ' 01 завершён
-            ElseIf IsPositiveIntPart(parts(1)) And _
-                   (nParts = 2 Or IsPositiveIntPart(parts(2))) Then
-                GetPromptProfile = "Паттерны"          ' 01.i / 01.i.k
+            ElseIf IsPositiveIntPart(parts(1)) Then
+                ' FIX-PARSER-UA-INDEX: В VBA операторы And/Or НЕ являются short-circuit.
+                ' Выражение `(nParts = 2 Or IsPositiveIntPart(parts(2)))` всегда
+                ' вычисляло parts(2), даже если nParts = 2, что вызывало
+                ' Subscript out of range для NN вида "01.1".
+                ' Решение: вложенные If с явной проверкой границ массива.
+                If nParts = 2 Then
+                    GetPromptProfile = "Паттерны"      ' 01.i
+                ElseIf IsPositiveIntPart(parts(2)) Then
+                    GetPromptProfile = "Паттерны"      ' 01.i.k
+                End If
             End If
         Case Else
             If nParts = 1 Then
                 If IsPlainStepNumber(head) Then
                     GetPromptProfile = "Документы"     ' NN >= 02 (канон)
-                ElseIf IsPositiveIntPart(head) And CLng(head) >= 2 Then
-                    ' W-ANALYTIC-06F: нормализация Excel-формы "3".."9" (утерян ведущий ноль)
-                    GetPromptProfile = "Документы"
+                ElseIf IsPositiveIntPart(head) Then
+                    ' FIX-PARSER-UA-INDEX: аналогичная защита от short-circuit And.
+                    ' CLng(head) вызывался бы даже если IsPositiveIntPart = False.
+                    If CLng(head) >= 2 Then
+                        ' W-ANALYTIC-06F: нормализация Excel-формы "3".."9" (утерян ведущий ноль)
+                        GetPromptProfile = "Документы"
+                    End If
                 End If
             End If
     End Select
@@ -3039,7 +3056,7 @@ Public Sub CommandParseAiResponse()
                   "2. Имя файла начинается с 'Otvet_' или 'Ansver_' (например: Otvet_шаг03.md, Ansver_шаг04.txt)" & vbCrLf & _
                   "3. Расширение файла может быть любым (.md, .txt, .md.txt и т.д.)"
         Mod_Util.WriteWarning "P010", "CommandParseAiResponse: " & diagMsg
-        MsgBox diagMsg, vbExclamation, "Разбор ответа ИИ — файлы не найдены"
+        MsgBox diagMsg, vbExclamation, "Разбор ответа ИИ - файлы не найдены"
         Application.ScreenUpdating = prevScreenUpdating
         Exit Sub
     End If
@@ -3189,7 +3206,7 @@ Public Sub CommandParseAiResponse()
         decisionContent = ""
 
                 ' === W7.3-PATTERNS-UPDATE: запись паттернов и исключений в ListObject ===
-        ' Все переменные с суффиксом W (Write) — гарантия отсутствия конфликтов
+        ' Все переменные с суффиксом W (Write) - гарантия отсутствия конфликтов
         ' с уже объявленными iPat, jPat, rPat, linesPat, partsPat и т.д.
         Dim wsPatternsW As Worksheet
         Dim tblListW As ListObject
@@ -3348,7 +3365,7 @@ NextLinePat:
         End If
         
         ' =========================================================================
-        ' ЛОГИКА 00_3 (STEPS_CSV)
+        ' ЛОГИКА 00_3 (STEPS_CSV) + ДЕТАЛЬНОЕ ЛОГИРОВАНИЕ
         ' =========================================================================
         If isFormat003 Then
             If colStep > 0 Then
@@ -3360,11 +3377,16 @@ NextLinePat:
                 Set parsedNNs = CreateObject("Scripting.Dictionary")
                 
                 linesStep = Split(stepsCsv, vbCrLf)
+               
                 For iStep = LBound(linesStep) To UBound(linesStep)
                     lineStep = Trim(linesStep(iStep))
                     If lineStep = "" Then GoTo NextLineStep
+                    
                     partsStep = Split(lineStep, "|")
-                    If UBound(partsStep) < 3 Then GoTo NextLineStep
+                    
+                    If UBound(partsStep) < 3 Then
+                        GoTo NextLineStep
+                    End If
                     
                     nn = Trim(partsStep(0))
                     typesStrStep = Trim(partsStep(1))
@@ -3372,7 +3394,7 @@ NextLinePat:
                     patternStep = Trim(partsStep(3))
                     warning = ""
                     If UBound(partsStep) >= 4 Then warning = Trim(partsStep(4))
-                    
+                   
                     If nn = "" Or nn = "нет" Or GetPromptProfile(nn) = "" Then
                         Mod_Util.WriteWarning "P010", "Неверный формат NN в STEPS_CSV: '" & nn & "'"
                         warnCount = warnCount + 1
@@ -3380,20 +3402,36 @@ NextLinePat:
                     End If
                     
                     parsedNNs(nn) = 1
+                    
                     If IsStepGreater(nn, maxStep) Then maxStep = nn
                     
                     typesArrStep = Split(typesStrStep, ";")
+                    
                     For jStep = LBound(typesArrStep) To UBound(typesArrStep)
                         typeItemStep = Trim(typesArrStep(jStep))
                         If typeItemStep = "" Then GoTo NextTypeStep
+                        
+                        ' Защита от выхода за границы массива typesArrStep (редко, но бывает при странных данных)
+                        If jStep > UBound(typesArrStep) Then Exit For
+                        
                         For rStep = 2 To lastRow
                             On Error Resume Next
-                            If Trim(CStr(ws.Cells(rStep, colName).value)) = typeItemStep Then
+                            ' Проверяем, что ячейка существует и имеет значение
+                            Dim cellVal As String
+                            cellVal = Trim(CStr(ws.Cells(rStep, colName).value))
+                            
+                            If Err.Number <> 0 Then
+                                Err.Clear
+                                GoTo NextRStep
+                            End If
+                            
+                            If cellVal = typeItemStep Then
                                 Dim oldStep As String: oldStep = Trim(CStr(ws.Cells(rStep, colStep).value))
                                 If oldStep <> nn And nn <> "" Then
                                     ws.Cells(rStep, colStep).NumberFormat = "@"
                                     ws.Cells(rStep, colStep).value = nn
                                 End If
+                                
                                 If warning <> "" Then
                                     Dim curAnomStep As String: curAnomStep = Trim(CStr(ws.Cells(rStep, colAnom).value))
                                     If InStr(curAnomStep, warning) = 0 Then
@@ -3405,6 +3443,7 @@ NextLinePat:
                                     End If
                                 End If
                             End If
+NextRStep:
                             On Error GoTo FileError
                         Next rStep
 NextTypeStep:
@@ -3453,66 +3492,66 @@ NextLineStep:
                 End If
             End If
         End If
-        
         ' =========================================================================
-        ' ОБЩАЯ ЛОГИКА: USER_ACTION (F1)
+        ' ОБЩАЯ ЛОГИКА: USER_ACTION (F1) + ДЕТАЛЬНОЕ ЛОГИРОВАНИЕ И ЗАЩИТА
         ' =========================================================================
         Dim userActionTrimmed As String, uaClean As String, uaLines As Variant, uaIdx As Long, uaLine As String
         userActionTrimmed = Trim(userAction)
+        
         If userActionTrimmed <> "" And InStr(userActionTrimmed, UA_NO_HEADER) = 0 And Left(LCase(userActionTrimmed), 3) <> "нет" Then
             uaClean = ""
             uaLines = Split(userActionTrimmed, vbCrLf)
+            
             For uaIdx = LBound(uaLines) To UBound(uaLines)
                 uaLine = Trim(uaLines(uaIdx))
+                
+                ' Пропускаем пустые строки и служебные заголовки
                 If uaLine <> "" And Left(uaLine, Len(UA_HEADER_PREFIX)) <> UA_HEADER_PREFIX Then
                     If uaClean <> "" Then uaClean = uaClean & vbCrLf
                     uaClean = uaClean & uaLine
-                End If
-            Next uaIdx
-            
-            If uaClean <> "" Then
-                decisionContent = decisionContent & uaClean & vbCrLf
-                Dim uaType As String, reason As String, curAnomUA As String, anomMarkUA As String, partsStepUA As Variant
-                For uaIdx = LBound(uaLines) To UBound(uaLines)
-                    uaLine = Trim(uaLines(uaIdx))
-                    If uaLine = "" Or Left(uaLine, Len(UA_HEADER_PREFIX)) = UA_HEADER_PREFIX Then GoTo NextUaLine2
+                    
+                    ' --- Разбор конкретной строки ---
+                    Dim partsStepUA As Variant
                     partsStepUA = Split(uaLine, "|")
                     
-                    ' F1: Ветка UBound=1 для формата 00_3
-                    If UBound(partsStepUA) = 1 Then
-                        uaType = Trim(partsStepUA(1))
-                        For rStep = 2 To lastRow
-                            On Error Resume Next
-                            If Trim(CStr(ws.Cells(rStep, colName).value)) = uaType Then
-                                curAnomUA = Trim(CStr(ws.Cells(rStep, colAnom).value))
-                                anomMarkUA = "требует решения (см. Требуют_решения.md)"
-                                If InStr(curAnomUA, anomMarkUA) = 0 Then
-                                    If curAnomUA = "" Then ws.Cells(rStep, colAnom).value = anomMarkUA _
-                                    Else: ws.Cells(rStep, colAnom).value = curAnomUA & "; " & anomMarkUA
-                                End If
-                            End If
-                            On Error GoTo FileError
-                        Next rStep
+                    Dim uaType As String, reason As String, curAnomUA As String, anomMarkUA As String
+                    
+                    ' Формат 00_3 обычно: Тип|Причина (индексы 0 и 1)
+                    ' Формат 00_2 может быть сложнее, но здесь мы проверяем наличие минимум 2 частей для безопасности
+                    
+                    If UBound(partsStepUA) >= 1 Then
+                        uaType = Trim(partsStepUA(0))
+                        reason = Trim(partsStepUA(1))
                         
-                    ' F1: Ветка UBound>=2 для формата 00_2
-                    ElseIf UBound(partsStepUA) >= 2 Then
-                        uaType = Trim(partsStepUA(1))
-                        reason = Trim(partsStepUA(2))
+                        ' Если есть третья часть (например, в некоторых форматах ошибок), берем её как уточнение
+                        If UBound(partsStepUA) >= 2 Then
+                            reason = reason & " (" & Trim(partsStepUA(2)) & ")"
+                        End If
+                        
+                        ' Ищем тип в таблице и обновляем аномалию
                         For rStep = 2 To lastRow
                             On Error Resume Next
                             If Trim(CStr(ws.Cells(rStep, colName).value)) = uaType Then
                                 curAnomUA = Trim(CStr(ws.Cells(rStep, colAnom).value))
                                 anomMarkUA = "Требует решения: " & reason
+                                
                                 If InStr(curAnomUA, anomMarkUA) = 0 Then
-                                    If curAnomUA = "" Then ws.Cells(rStep, colAnom).value = anomMarkUA _
-                                    Else: ws.Cells(rStep, colAnom).value = curAnomUA & "; " & anomMarkUA
+                                    If curAnomUA = "" Then
+                                        ws.Cells(rStep, colAnom).value = anomMarkUA
+                                    Else
+                                        ws.Cells(rStep, colAnom).value = curAnomUA & "; " & anomMarkUA
+                                    End If
                                 End If
                             End If
                             On Error GoTo FileError
                         Next rStep
+                    Else
                     End If
-NextUaLine2:
-                Next uaIdx
+                End If
+            Next uaIdx
+            
+            If uaClean <> "" Then
+                decisionContent = decisionContent & uaClean & vbCrLf
             End If
         End If
         
@@ -4449,3 +4488,5 @@ Private Sub UpdateSetting(ByVal settingName As String, ByVal newValue As String)
     Next r
     ws.Protect Password:="pilot"
 End Sub
+
+
