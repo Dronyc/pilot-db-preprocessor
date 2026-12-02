@@ -2161,7 +2161,6 @@ Public Function BuildSchemaCsvFragment(ByVal ws As Worksheet, _
 
     outRows = 0
 
-    ' Поиск канонических колонок плоской таблицы
     colStep = FindColumn(ws, "№шага/подшага")
     colVis = FindColumn(ws, "Отображаемое имя")
     colCat = FindColumn(ws, "Категория")
@@ -2177,40 +2176,35 @@ Public Function BuildSchemaCsvFragment(ByVal ws As Worksheet, _
 
     lastRow = ws.Cells(ws.Rows.Count, colStep).End(xlUp).row
 
-    ' Формирование заголовка CSV (разделитель точка с запятой, все поля в кавычках для надёжности)
     res = """№шага/подшага"";""Отображаемое имя"";""Категория"";""Паттерн"";""Входит в"";""Состоит из"";""Аномалия""" & vbCrLf
 
     rowCount = 0
     For r = 2 To lastRow
         stepNum = Trim$(CStr(ws.Cells(r, colStep).value))
 
-        ' ========================================================================
-        ' FIX-L2: Оптимизация порядка проверок (исключение распределённых строк)
-        ' ========================================================================
-        
-        ' 1. Сначала исключаем уже распределённые строки (для любого профиля)
-        If stepNum <> "" Then GoTo NextRow
-        
-        ' 2. Точечный выбор строк конкретного шага (промт шага v1)
-        If stepFilter <> "" And stepNum <> stepFilter Then GoTo NextRow
+        ' FIX-L2-v2: Корректный порядок проверок
+        If stepFilter <> "" Then
+            If stepNum <> stepFilter Then GoTo NextRow
+        Else
+            If stepNum <> "" Then GoTo NextRow
+        End If
 
-        ' 3. Читаем атрибуты строки
         category = Trim$(CStr(ws.Cells(r, colCat).value))
         pattern = Trim$(CStr(ws.Cells(r, colPat).value))
 
-        ' 4. Определяем тип строки (независимые атрибуты)
         Dim isFolder As Boolean, hasPattern As Boolean, isDoc As Boolean
 
         isFolder = (category = "Проект" Or category = "Папка" Or category = "Папка ЦИМ")
         hasPattern = (pattern <> "")
         isDoc = (category = "ECM-документ" Or category = "Документ")
 
-        ' 5. Фильтруем по профилю (применяется только к нераспределённым строкам)
-        If includeFolders And Not isFolder Then GoTo NextRow
-        If includePatterns And Not hasPattern Then GoTo NextRow
-        If includeDocs And Not isDoc Then GoTo NextRow
+        ' Профильная фильтрация ТОЛЬКО для 00_3
+        If stepFilter = "" Then
+            If includeFolders And Not isFolder Then GoTo NextRow
+            If includePatterns And Not hasPattern Then GoTo NextRow
+            If includeDocs And Not isDoc Then GoTo NextRow
+        End If
 
-        ' 6. Существующая логика обработки строки
         visVal = Trim$(CStr(ws.Cells(r, colVis).value))
         catVal = category
         patVal = pattern
@@ -2218,7 +2212,6 @@ Public Function BuildSchemaCsvFragment(ByVal ws As Worksheet, _
         outVal = Trim$(CStr(ws.Cells(r, colOut).value))
         anomVal = Trim$(CStr(ws.Cells(r, colAnom).value))
 
-        ' Экранирование внутренних кавычек (двойные кавычки) и оборачивание полей
         res = res & """" & Replace(stepNum, """", """""") & """;" & _
               """" & Replace(visVal, """", """""") & """;" & _
               """" & Replace(catVal, """", """""") & """;" & _
@@ -2285,7 +2278,6 @@ Private Sub MakeNextStepPrompt_FromSheet()
     Dim pathAdd As String: pathAdd = root & "\02_Подготовка данных\04_Дополнительные данные"
     Dim pathSteps As String: pathSteps = Mod_Util.GetStepsFolder()
 
-    ' --- 1. Проверка состояния ---
     Dim stepsState As String: stepsState = Mod_Util.GetSettingText("StepsState", "Нет")
     If StrComp(Trim$(stepsState), "Да", vbTextCompare) <> 0 Then
         Mod_Util.WriteError "P002", "MakeNextStepPrompt_FromSheet: Разбивка на шаги <> Да."
@@ -2293,7 +2285,6 @@ Private Sub MakeNextStepPrompt_FromSheet()
         Exit Sub
     End If
 
-    ' --- 2. Проверка папок ---
     Dim cfgFiles As Variant: cfgFiles = GetFileListArray(pathCfg)
     If Not FolderExistsSafe(pathCfg) Or Not IsArray(cfgFiles) Or UBound(cfgFiles) < LBound(cfgFiles) Then
         Mod_Util.WriteError "P002", "MakeNextStepPrompt_FromSheet: папка 01_Схема отсутствует или пуста."
@@ -2315,7 +2306,6 @@ Private Sub MakeNextStepPrompt_FromSheet()
         Exit Sub
     End If
 
-    ' --- 2.1. Проверка папки 04_Дополнительные данные (P006) ---
     Dim warnP006 As String: warnP006 = ""
     If Not FolderExistsSafe(pathAdd) Then
         Mod_Util.WriteWarning "P006", "MakeNextStepPrompt_FromSheet: папка 04_Дополнительные данные отсутствует."
@@ -2328,7 +2318,6 @@ Private Sub MakeNextStepPrompt_FromSheet()
         End If
     End If
 
-    ' --- 3. Чтение курсоров ---
     Dim lastGen As String: lastGen = Mod_Util.GetSettingText("LastGeneratedStepNumber", "нет")
     If Trim$(lastGen) = "" Then lastGen = "нет"
     Dim lastStep As String: lastStep = Mod_Util.GetSettingText("LastStepNumber", "нет")
@@ -2340,7 +2329,6 @@ Private Sub MakeNextStepPrompt_FromSheet()
         Exit Sub
     End If
 
-    ' --- 5. Поиск nextStep ---
     Dim schemaFolder As String: schemaFolder = pathCfg
     Dim schemaFile As String: schemaFile = GetNewestSchemaArtifactName(schemaFolder)
     
@@ -2411,25 +2399,45 @@ Private Sub MakeNextStepPrompt_FromSheet()
         Exit Sub
     End If
 
-    ' --- 7. Действие и генерация промта ---
     Dim stepFolder As String: stepFolder = pathSteps & "\Шаг_" & nextStep
     EnsureFolder stepFolder
     Mod_Util.WriteLog "MakeNextStepPrompt_FromSheet: создана папка " & stepFolder
 
-    ' === НОВАЯ ЛОГИКА: Генерация промта шага ===
     Dim csvContent As String
     csvContent = BuildSchemaCsvFragment(ws, nextStep, 0)
-    SaveTextFileUtf8 stepFolder & "\Структура_шага.csv", csvContent
+    
+    Dim csvLinesV1() As String
+    csvLinesV1 = Split(csvContent, vbCrLf)
+    Dim dataRowCount As Long
+    dataRowCount = UBound(csvLinesV1)
+    
+    If dataRowCount <= 0 Or (dataRowCount = 1 And Trim(csvLinesV1(1)) = "") Then
+        Mod_Util.WriteLog "MakeNextStepPrompt_FromSheet: для шага '" & nextStep & "' нет строк данных — промт не создаётся."
+        MsgBox "Для шага " & nextStep & " нет строк данных в схеме." & vbCrLf & "Промт не создан.", vbInformation, "Следующий шаг"
+        If Not wasOpen Then schemaWb.Close SaveChanges:=False
+        Exit Sub
+    End If
+    
+    Dim schemaFileName As String
+    schemaFileName = "Schema_step_" & nextStep & ".csv"
+    SaveTextFileUtf8 stepFolder & "\" & schemaFileName, csvContent
+    Mod_Util.WriteLog "MakeNextStepPrompt_FromSheet: сохранена схема '" & schemaFileName & "', строк данных: " & dataRowCount
     
     Dim templatePath As String
     templatePath = root & "\04_Промты\Шаблоны\prompt_step_template_v1.md"
     Dim template As String
     template = ReadTextFile(templatePath)
     
+    If template = "" Then
+        Mod_Util.WriteError "P002", "MakeNextStepPrompt_FromSheet: шаблон prompt_step_template_v1.md не найден или пуст."
+        MsgBox "Ошибка P002: шаблон промта шага не найден.", vbCritical, "Следующий шаг"
+        If Not wasOpen Then schemaWb.Close SaveChanges:=False
+        Exit Sub
+    End If
+    
     Dim result As String
     result = template
     
-    ' Поиск {{ИМЯ_ШАГА}} для nextStep
     Dim stepName As String: stepName = ""
     Dim colVisName As Long: colVisName = FindColumn(ws, COL_VIS_NAME)
     If colVisName > 0 And colStepNum > 0 Then
@@ -2456,38 +2464,34 @@ Private Sub MakeNextStepPrompt_FromSheet()
     
     result = ReplaceIfPresent(result, "{{NN}}", nextStep)
     result = ReplaceIfPresent(result, "{{ИМЯ_ШАГА}}", stepName)
-    result = ReplaceIfPresent(result, "{{СТРУКТУРА_ФАЙЛ}}", "Структура_шага.csv")
+    result = ReplaceIfPresent(result, "{{СТРУКТУРА_ФАЙЛ}}", schemaFileName)
     result = ReplaceIfPresent(result, "{{ОПИСАНИЕ_ФАЙЛ}}", descFile)
     result = ReplaceIfPresent(result, "{{КОНФИГУРАЦИЯ_ФАЙЛ}}", configFile)
     result = ReplaceIfPresent(result, "{{ФАЙЛЫ_ДОП_ДАННЫХ}}", addFilesList)
     
-    ' FIX-06: Защита от молчаливой перезаписи
     Dim stepPromptPath As String
-    stepPromptPath = stepFolder & "\Промт_шага" & PROMPT_EXT
+    stepPromptPath = stepFolder & "\Prompt_step_" & nextStep & PROMPT_EXT
+    
     If FileExistsSafe(stepPromptPath) Then
         Mod_Util.WriteError "P005", "MakeNextStepPrompt_FromSheet: промт шага уже существует: " & stepPromptPath
-        MsgBox "Ошибка P005: промт шага уже существует." & vbCrLf & stepPromptPath & vbCrLf & _
-               "Переименуйте или удалите существующий файл.", _
-               vbCritical, "Следующий шаг"
+        MsgBox "Ошибка P005: промт шага уже существует." & vbCrLf & stepPromptPath, vbCritical, "Следующий шаг"
         If Not wasOpen Then schemaWb.Close SaveChanges:=False
         Exit Sub
     End If
     
     SaveTextFileUtf8 stepPromptPath, result
-    ' ==============================================
+    
+    CreateStepAnswerFiles stepFolder, nextStep
 
-    ' 3. Закрыть книгу схемы, если она была открыта этой процедурой
-    If Not wasOpen Then
-        schemaWb.Close SaveChanges:=False
-    End If
-
+    If Not wasOpen Then schemaWb.Close SaveChanges:=False
+    
     UpdateSetting "Номер последнего сгенерированного шага", nextStep
     Mod_Util.WriteLog "MakeNextStepPrompt_FromSheet: обновлён счётчик LastGeneratedStepNumber = " & nextStep
 
     Dim successMsg As String
     successMsg = "Определён следующий шаг: " & nextStep & vbCrLf
     successMsg = successMsg & "Создана папка: " & stepFolder & vbCrLf
-    successMsg = successMsg & "Сгенерирован промт: Промт_шага" & PROMPT_EXT & vbCrLf
+    successMsg = successMsg & "Сгенерирован промт: Prompt_step_" & nextStep & PROMPT_EXT & vbCrLf
     successMsg = successMsg & "Обновлён счётчик: ""Номер последнего сгенерированного шага"" = " & nextStep
     
     If warnP006 <> "" Then
@@ -2539,8 +2543,8 @@ Public Sub MakeFixPrompt()
     Dim readyPath As String
     Dim registriesPath As String
     Dim template As String
-    Dim regTypes As String
-    Dim regCoverage As String
+    Dim RegTypes As String
+    Dim RegCoverage As String
     Dim schema As String
     Dim errorsText As String
     Dim result As String
@@ -2625,12 +2629,12 @@ Public Sub MakeFixPrompt()
     End If
 
     ' 6. Оба реестра (при отсутствии - пустая строка и предупреждение)
-    regTypes = ReadTextFile(registriesPath & "\Реестр_типов.txt")
-    If regTypes = "" Then
+    RegTypes = ReadTextFile(registriesPath & "\Реестр_типов.txt")
+    If RegTypes = "" Then
         Mod_Util.WriteWarning "P003", "MakeFixPrompt: Реестр_типов.txt не найден или пуст, подставлена пустая строка."
     End If
-    regCoverage = ReadTextFile(registriesPath & "\Реестр_покрытия.txt")
-    If regCoverage = "" Then
+    RegCoverage = ReadTextFile(registriesPath & "\Реестр_покрытия.txt")
+    If RegCoverage = "" Then
         Mod_Util.WriteWarning "P003", "MakeFixPrompt: Реестр_покрытия.txt не найден или пуст, подставлена пустая строка."
     End If
 
@@ -2641,8 +2645,8 @@ Public Sub MakeFixPrompt()
     result = ReplaceIfPresent(result, "{NN}", current)
     result = ReplaceIfPresent(result, "{STEP_NAME}", current) ' Имя папки шага совпадает с номером в текущей логике
     result = ReplaceIfPresent(result, "{ERRORS}", errorsText)
-    result = ReplaceIfPresent(result, "{REGISTRY_TYPES}", regTypes)
-    result = ReplaceIfPresent(result, "{REGISTRY_COVERAGE}", regCoverage)
+    result = ReplaceIfPresent(result, "{REGISTRY_TYPES}", RegTypes)
+    result = ReplaceIfPresent(result, "{REGISTRY_COVERAGE}", RegCoverage)
     result = ReplaceIfPresent(result, "{SCHEMA}", schema)
 
     ' 9. Сохранение готового промта
@@ -2712,7 +2716,7 @@ Public Function GetPromptProfile(ByVal lastStep As String) As String
 
     GetPromptProfile = ""
     s = Trim$(lastStep)
-    If s = "" Then Exit Function                       ' пусто -> невалидно (W7.2-NOTE-2)
+    If s = "" Then Exit Function
 
     If StrComp(s, "нет", vbTextCompare) = 0 Then
         GetPromptProfile = "Папки"
@@ -2723,45 +2727,34 @@ Public Function GetPromptProfile(ByVal lastStep As String) As String
 
     parts = Split(s, ".")
     nParts = UBound(parts) + 1
-    If nParts < 1 Or nParts > 3 Then Exit Function     ' 4+ сегмента - невалидно
+    If nParts < 1 Or nParts > 3 Then Exit Function
 
     head = parts(0)
     Select Case head
         Case "0", "00"
             If nParts = 1 Then
-                GetPromptProfile = "Паттерны"          ' 0 / 00
+                GetPromptProfile = "Паттерны"
             ElseIf head = "00" Then
-                ' FIX-PARSER-UA-INDEX: вложенный If защищает от обращения к parts(1),
-                ' когда nParts = 1 (хотя здесь это невозможно из-за внешней проверки,
-                ' но это защитный паттерн на будущее)
                 If IsPositiveIntPart(parts(1)) Then
-                    GetPromptProfile = "Папки"         ' 00.i
+                    GetPromptProfile = "Папки"
                 End If
             End If
         Case "01"
             If nParts = 1 Then
-                GetPromptProfile = "Документы"         ' 01 завершён
+                GetPromptProfile = "Документы"
             ElseIf IsPositiveIntPart(parts(1)) Then
-                ' FIX-PARSER-UA-INDEX: В VBA операторы And/Or НЕ являются short-circuit.
-                ' Выражение `(nParts = 2 Or IsPositiveIntPart(parts(2)))` всегда
-                ' вычисляло parts(2), даже если nParts = 2, что вызывало
-                ' Subscript out of range для NN вида "01.1".
-                ' Решение: вложенные If с явной проверкой границ массива.
                 If nParts = 2 Then
-                    GetPromptProfile = "Паттерны"      ' 01.i
+                    GetPromptProfile = "Паттерны"
                 ElseIf IsPositiveIntPart(parts(2)) Then
-                    GetPromptProfile = "Паттерны"      ' 01.i.k
+                    GetPromptProfile = "Паттерны"
                 End If
             End If
         Case Else
             If nParts = 1 Then
                 If IsPlainStepNumber(head) Then
-                    GetPromptProfile = "Документы"     ' NN >= 02 (канон)
+                    GetPromptProfile = "Документы"
                 ElseIf IsPositiveIntPart(head) Then
-                    ' FIX-PARSER-UA-INDEX: аналогичная защита от short-circuit And.
-                    ' CLng(head) вызывался бы даже если IsPositiveIntPart = False.
                     If CLng(head) >= 2 Then
-                        ' W-ANALYTIC-06F: нормализация Excel-формы "3".."9" (утерян ведущий ноль)
                         GetPromptProfile = "Документы"
                     End If
                 End If
@@ -2815,8 +2808,8 @@ Public Sub BuildPrompt02Patterns()
     Dim template As String
     Dim result As String
     Dim regPath As String
-    Dim regTypes As String
-    Dim regCoverage As String
+    Dim RegTypes As String
+    Dim RegCoverage As String
 
     On Error GoTo ErrHandler
 
@@ -2838,10 +2831,10 @@ Public Sub BuildPrompt02Patterns()
     result = ReplaceIfPresent(result, "{{ИСКЛЮЧЕНИЯ_ПАТТЕРНОВ}}", Mod_Patterns.GetPatternExceptions())
     
     ' Подстановка плейсхолдеров из реестров (W7.2-NOTE-3)
-    regTypes = ReadTextFile(regPath & "\Реестр_типов.txt")
-    regCoverage = ReadTextFile(regPath & "\Реестр_покрытия.txt")
-    result = ReplaceIfPresent(result, "{{СПИСОК_БАЗОВЫХ_ТИПОВ}}", regTypes)
-    result = ReplaceIfPresent(result, "{{ТАБЛИЦА_ИЗВЕСТНЫХ_GUID}}", regCoverage)
+    RegTypes = ReadTextFile(regPath & "\Реестр_типов.txt")
+    RegCoverage = ReadTextFile(regPath & "\Реестр_покрытия.txt")
+    result = ReplaceIfPresent(result, "{{СПИСОК_БАЗОВЫХ_ТИПОВ}}", RegTypes)
+    result = ReplaceIfPresent(result, "{{ТАБЛИЦА_ИЗВЕСТНЫХ_GUID}}", RegCoverage)
 
     EnsureFolder promptsPath
     
@@ -3931,11 +3924,9 @@ Public Sub CommandGenerateTables()
     fragmentsPath = root & "\02_Подготовка данных\05_Фрагменты шагов"
     archivePath = root & "\02_Подготовка данных\Архив"
     
-    ' FIX-10: Гарантированное создание папок до первой попытки записи
     EnsureFolder fragmentsPath
     EnsureFolder archivePath
 
-    ' 1. Выбор шаблона по настройке "Разбивка на паттерны"
     patternsState = Mod_Util.GetSettingText("PatternsState", "Нет")
 
     If StrComp(patternsState, "Да", vbTextCompare) = 0 Then
@@ -3946,7 +3937,6 @@ Public Sub CommandGenerateTables()
         templatePath = promptsPath & "\prompt_step_00_2_template.md"
     End If
 
-    ' 2. Чтение шаблона (безопасное UTF-8/CP1251)
     template = ReadTextFile(templatePath)
     If template = "" Then
         Mod_Util.WriteError "P002", "CommandGenerateTables: не найден шаблон " & templatePath
@@ -3955,10 +3945,8 @@ Public Sub CommandGenerateTables()
         Exit Sub
     End If
 
-    ' 3. Номер следующей итерации (безопасно: GetFileListArray, без вложенных Dir())
     nextIter = GetNextIterationNumber(fragmentsPath, archivePath, promptType)
 
-    ' 4. Общие входы для обоих шаблонов
     schemaFolder = root & "\02_Подготовка данных\01_Схема"
     descFolder = root & "\02_Подготовка данных\02_Описание"
     extraFolder = root & "\02_Подготовка данных\04_Дополнительные данные"
@@ -3966,7 +3954,6 @@ Public Sub CommandGenerateTables()
     schemaFile = GetNewestSchemaArtifactName(schemaFolder)
     If schemaFile = "" Then schemaFile = FirstMatchFile(schemaFolder, "*.xlsx")
 
-    ' --- Открытие книги схемы и проверка листа ---
     If schemaFile <> "" Then
         Set schemaWb = Workbooks.Open(schemaFolder & "\" & schemaFile, ReadOnly:=True, AddToMru:=False)
         On Error Resume Next
@@ -3983,16 +3970,13 @@ Public Sub CommandGenerateTables()
         End If
     End If
 
-    ' Поиск файла описания: универсальная маска (любой формат)
     descFile = FirstMatchFile(descFolder, "Выжимка_Описание.*")
     If descFile = "" Then descFile = "нет"
 
     extraList = ListFolderFiles(extraFolder)
     If extraList = "" Then extraList = "нет"
 
-    ' 5. Подстановка плейсхолдеров по типу промта
     If promptType = "2" Then
-        ' Промт 00_2: Схема обязательна (шаблон: "Пусто - недопустимо")
         If schemaFile = "" Then
             Mod_Util.WriteError "P002", "CommandGenerateTables: не найдена адаптированная схема в " & schemaFolder
             MsgBox "Ошибка P002: не найдена адаптированная схема (*.xlsx) в папке:" & vbCrLf & schemaFolder, _
@@ -4000,7 +3984,6 @@ Public Sub CommandGenerateTables()
             Exit Sub
         End If
         
-        ' Генерация CSV фрагмента для 00_2
         csvContent = BuildSchemaCsvFragment(wsSchema, "", 0)
         csvFileName = "Schema_00_2_iter" & CStr(nextIter) & ".csv"
         SaveTextFileUtf8 fragmentsPath & "\" & csvFileName, csvContent
@@ -4013,7 +3996,6 @@ Public Sub CommandGenerateTables()
         result = ReplaceIfPresent(result, "{{ИСКЛЮЧЕНИЯ_ПАТТЕРНОВ}}", Mod_Patterns.GetPatternExceptions())
         
     Else
-        ' Промт 00_3: {LAST_STEP_NUMBER} из настройки LastStepNumber (W-ANALYTIC-09)
         lastStep = Mod_Util.GetSettingText("LastStepNumber", "нет")
         If Trim$(lastStep) = "" Then lastStep = "нет"
         profile = GetPromptProfile(lastStep)
@@ -4031,40 +4013,27 @@ Public Sub CommandGenerateTables()
             Exit Sub
         End If
         
-        ' Генерация CSV фрагмента для 00_3 с фильтрацией по профилю
         limitTypes = Mod_Util.GetSettingLong("MaxTypesPerTable", 50)
 
         Dim includeFolders As Boolean, includePatterns As Boolean, includeDocs As Boolean
 
-        ' ========================================================================
-        ' FIX-L2: Корректировка интерпретации LastStepNumber ("00" -> Шаг 1)
-        ' ========================================================================
-        
-        ' Определяем тип генерации по LastStepNumber
         If lastStep = "нет" Or lastStep Like "00.*" Then
-            ' Шаг 0: только папки
             includeFolders = True
             includePatterns = False
             includeDocs = False
         ElseIf lastStep = "0" Or lastStep = "00" Or lastStep Like "01.*" Then
-            ' Шаг 1: только паттерны (включая папки-паттерны, если они не распределены)
             includeFolders = False
             includePatterns = True
             includeDocs = False
         Else
-            ' Шаги 2+: только документы
             includeFolders = False
             includePatterns = False
             includeDocs = True
         End If
-        
-        ' ========================================================================
 
-        ' Генерируем CSV с параметрами фильтрации
         csvContent = BuildSchemaCsvFragment(wsSchema, "", 0, True, csvRows, _
                                             includeFolders, includePatterns, includeDocs)
         If csvRows = 0 Then
-            ' Все типы уже распределены - промт с пустой таблицей не создаём
             If Not schemaWb Is Nothing Then
                 schemaWb.Close SaveChanges:=False
                 Set schemaWb = Nothing
@@ -4076,7 +4045,7 @@ Public Sub CommandGenerateTables()
                    vbInformation, "Сформировать таблицы"
             Exit Sub
         End If
-        csvFileName = "Schema_00_3_iter" & CStr(nextIter) & ".csv"
+        csvFileName = "Schema_00_3_" & lastStep & "_iter" & CStr(nextIter) & ".csv"
         SaveTextFileUtf8 fragmentsPath & "\" & csvFileName, csvContent
         
         result = template
@@ -4087,11 +4056,14 @@ Public Sub CommandGenerateTables()
         result = ReplaceIfPresent(result, "{ЛИМИТ_ТИПОВ_В_ТАБЛИЦЕ}", CStr(limitTypes))
     End If
 
-    ' 6. Сохранение (папка создаётся при необходимости)
-    fileName = "Prompt_00_" & promptType & "_iter" & CStr(nextIter) & PROMPT_EXT
+    ' FIX-L2-NAME: Включение номера шага в имя файла для 00_3
+    If promptType = "3" Then
+        fileName = "Prompt_00_" & promptType & "_" & lastStep & "_iter" & CStr(nextIter) & PROMPT_EXT
+    Else
+        fileName = "Prompt_00_" & promptType & "_iter" & CStr(nextIter) & PROMPT_EXT
+    End If
     filePath = fragmentsPath & "\" & fileName
     
-    ' FIX-06: Защита от молчаливой перезаписи существующего файла
     If FileExistsSafe(filePath) Then
         Mod_Util.WriteError "P005", "CommandGenerateTables: файл уже существует (возможно, создан вручную): " & filePath
         MsgBox "Ошибка P005: файл уже существует." & vbCrLf & filePath & vbCrLf & _
@@ -4102,20 +4074,20 @@ Public Sub CommandGenerateTables()
     
     SaveTextFileUtf8 filePath, result
     
-    ' FIX-04: Проверка фактического создания файла для исключения ложного успеха
     If Not FileExistsSafe(filePath) Then
         Mod_Util.WriteError "P005", "CommandGenerateTables: файл не создан (возможно, открыт или нет прав): " & filePath
         MsgBox "Ошибка P005: промт не сохранён." & vbCrLf & filePath, vbCritical, "Сформировать таблицы"
         Exit Sub
     End If
 
-    ' 7. Уведомление и лог
+    ' FIX-L2-ANSWER: Создание пустого файла ответа для 00_2 / 00_3
+    CreateEmptyAnswerFile filePath
+
     Dim msg As String
     msg = "Сформирован промт 00_" & promptType & " (итерация " & CStr(nextIter) & "):" & vbCrLf & filePath
     Mod_Util.WriteLog "CommandGenerateTables: " & msg
     MsgBox msg, vbInformation, "Сформировать таблицы"
 
-    ' Очистка памяти: штатное закрытие книги схемы
     If Not schemaWb Is Nothing Then
         schemaWb.Close SaveChanges:=False
         Set schemaWb = Nothing
@@ -4128,7 +4100,6 @@ ErrHandler:
     errNum = Err.Number
     errDesc = Err.Description
     
-    ' Очистка памяти при ошибке (гарантированное закрытие)
     On Error Resume Next
     If Not schemaWb Is Nothing Then
         schemaWb.Close SaveChanges:=False
@@ -4489,4 +4460,45 @@ Private Sub UpdateSetting(ByVal settingName As String, ByVal newValue As String)
     ws.Protect Password:="pilot"
 End Sub
 
+Public Sub CreateEmptyAnswerFile(ByVal promptFilePath As String)
+    Dim answerFileName As String
+    Dim answerFilePath As String
+    Dim fNum As Integer
+    
+    answerFileName = Replace(Dir(promptFilePath), "Prompt_", "Otvet_")
+    answerFilePath = Left(promptFilePath, Len(promptFilePath) - Len(Dir(promptFilePath))) & answerFileName
+    
+    If Not FileExistsSafe(answerFilePath) Then
+        fNum = FreeFile
+        Open answerFilePath For Output As #fNum
+        Close #fNum
+        Mod_Util.WriteLog "Создан пустой файл ответа: " & answerFileName
+    Else
+        Mod_Util.WriteLog "Файл ответа уже существует, пропускаем: " & answerFileName
+    End If
+End Sub
 
+Private Sub CreateStepAnswerFiles(ByVal stepFolder As String, ByVal nextStep As String)
+    Dim wb As Workbook
+    Dim typesFilePath As String
+    Dim attrFilePath As String
+    
+    typesFilePath = stepFolder & "\Step_" & nextStep & "__types.xlsx"
+    attrFilePath = stepFolder & "\Step_" & nextStep & "__attributes.xlsx"
+    
+    If Not FileExistsSafe(typesFilePath) Then
+        Set wb = Workbooks.Add
+        wb.SaveAs typesFilePath, 51
+        wb.Close SaveChanges:=False
+        Set wb = Nothing
+        Mod_Util.WriteLog "Создан файл ответов: Step_" & nextStep & "__types.xlsx"
+    End If
+    
+    If Not FileExistsSafe(attrFilePath) Then
+        Set wb = Workbooks.Add
+        wb.SaveAs attrFilePath, 51
+        wb.Close SaveChanges:=False
+        Set wb = Nothing
+        Mod_Util.WriteLog "Создан файл ответов: Step_" & nextStep & "__attributes.xlsx"
+    End If
+End Sub
