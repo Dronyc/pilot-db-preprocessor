@@ -25,6 +25,16 @@
 
 ## Записи
 
+### 2026-12-03 — FIX-00_3-ITER-NAME — Имена файлов 00_3 без номера шага
+- **Статус:** выполнено.
+- **Что сделано:** в `Mod_Prompt.bas` `CommandGenerateTables` имя промта 00_3 изменено с `Prompt_00_3_<lastStep>_iter<N>.txt` на `Prompt_00_3_iter<N>.txt`, CSV-фрагмент — с `Schema_00_3_<lastStep>_iter<N>.csv` на `Schema_00_3_iter<N>.csv`. `lastStep` остаётся для `{LAST_STEP_NUMBER}` и отбора строк. `GetNextIterationNumber` (`Prompt_00_3_iter`) теперь совпадает с именем, `N` растёт. Архивация `Prompt_00_3_` / `Schema_00_3_` работает. Обновлены `docs/Spec_Dispatcher.md`, `docs/Project_Map.md`, `docs/Spec_Optimization.md`.
+- **Кто:** Владелец по решению; правка кода.
+- **Как проверялось:** `Debug → Compile VBAProject` прошла без ошибок; проверено генерирование `Schema_00_3_iter1.csv`, `Prompt_00_3_iter1.txt`, `Otvet_00_3_iter1.txt`; сверка с кодом; `git diff`.
+- **Принятые решения:** для 00_3 имена `Schema_00_3_iter<N>.csv` и `Prompt_00_3_iter<N>.txt`.
+- **Открытые вопросы:** нет.
+- **Следующий шаг:** нет.
+- **Служебные файлы:** `prompts/CHANGELOG.md` не менялся: промты не затрагивались.
+
 ### 2026-12-02 — W-ROLES-TERMS — Роли участников и обмен информацией
 - **Статус:** выполнено (документы).
 - **Что сделано:**

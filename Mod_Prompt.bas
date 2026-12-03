@@ -3876,11 +3876,13 @@ End Function
 ' ============================================================================
 ' W-ANALYTIC-05: Итеративная генерация промтов 00_2 / 00_3 (кнопка 5).
 ' Выбор шаблона: "Разбивка на паттерны" (PatternsState) = "Нет" -> 00_2,
-' "Да" -> 00_3. Номер итерации N - максимум из Prompt_00_X_iter*.md в
+' "Да" -> 00_3. Номер итерации N - максимум из Prompt_00_X_iter*.txt в
 ' папках "05_Фрагменты шагов" и "Архив" + 1 (GetNextIterationNumber,
 ' безопасный обход через GetFileListArray). Подстановка плейсхолдеров -
 ' по актуальным шаблонам W-ANALYTIC-01. {LAST_STEP_NUMBER} читается из
-' параметра LastStepNumber (W-ANALYTIC-09).
+' параметра LastStepNumber (W-ANALYTIC-09). Имена файлов:
+' 00_2 - Prompt_00_2_iter<N>.txt / Schema_00_2_iter<N>.csv;
+' 00_3 - Prompt_00_3_iter<N>.txt / Schema_00_3_iter<N>.csv.
 ' ЕДИНСТВЕННАЯ реализация имени CommandGenerateTables в проекте (заглушка
 ' S0 из Mod_UI удалена - W-ANALYTIC-05-FIX, иначе "Ambiguous name detected").
 ' ============================================================================
@@ -4045,7 +4047,7 @@ Public Sub CommandGenerateTables()
                    vbInformation, "Сформировать таблицы"
             Exit Sub
         End If
-        csvFileName = "Schema_00_3_" & lastStep & "_iter" & CStr(nextIter) & ".csv"
+        csvFileName = "Schema_00_3_iter" & CStr(nextIter) & ".csv"
         SaveTextFileUtf8 fragmentsPath & "\" & csvFileName, csvContent
         
         result = template
@@ -4056,12 +4058,8 @@ Public Sub CommandGenerateTables()
         result = ReplaceIfPresent(result, "{ЛИМИТ_ТИПОВ_В_ТАБЛИЦЕ}", CStr(limitTypes))
     End If
 
-    ' FIX-L2-NAME: Включение номера шага в имя файла для 00_3
-    If promptType = "3" Then
-        fileName = "Prompt_00_" & promptType & "_" & lastStep & "_iter" & CStr(nextIter) & PROMPT_EXT
-    Else
-        fileName = "Prompt_00_" & promptType & "_iter" & CStr(nextIter) & PROMPT_EXT
-    End If
+    ' Имя файла: Prompt_00_<type>_iter<N>.txt; 00_3 без номера шага (FIX-L2-NAME)
+    fileName = "Prompt_00_" & promptType & "_iter" & CStr(nextIter) & PROMPT_EXT
     filePath = fragmentsPath & "\" & fileName
     
     If FileExistsSafe(filePath) Then
