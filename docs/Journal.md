@@ -25,6 +25,18 @@
 
 ## Записи
 
+### 2026-12-04 — FIX-MOD-PATTERNS-ENCODING — Восстановление кодировки Mod_Patterns
+- Статус: выполнено.
+- Что сделано: `Mod_Patterns.bas` восстановлен из повреждённого UTF-8-моджибаке и перезаписан как UTF-8 no BOM; код VBA не менялся; кириллица в строковых константах, комментариях, предзаполнении и Validation восстановлена.
+- Кто: Исполнитель.
+- Как проверялось: `SHEET_NAME = "Паттерны"`, `TITLE_LIST/TITLE_EXC`, `HDR_A..HDR_O`, `ВКЛЮЧАТЬ/ИСКЛЮЧАТЬ`, `активно/отменено`, `U+FFFD=0`, `git diff --check`; `git diff --numstat` 341/341. `Debug → Compile VBAProject` требуется пользователю.
+- Принятые решения: UTF-8 no BOM; резервная копия повреждённого оригинала вне репозитория `C:\Users\User\AppData\Local\Temp\opencode\Mod_Patterns.before-repair.bas`.
+- Открытые вопросы: нет.
+- Следующий шаг: `Debug → Compile VBAProject`, затем `EnsurePatternsSheet` / кнопка «Восстановить кнопки и оформление».
+- Project_Map.md не менялся: архитектура без изменений.
+- CHANGELOG не менялся: промты не затрагивались.
+- SHA: не заполняется.
+
 ### 2026-12-03 — FIX-00_3-ITER-NAME — Имена файлов 00_3 без номера шага
 - **Статус:** выполнено.
 - **Что сделано:** в `Mod_Prompt.bas` `CommandGenerateTables` имя промта 00_3 изменено с `Prompt_00_3_<lastStep>_iter<N>.txt` на `Prompt_00_3_iter<N>.txt`, CSV-фрагмент — с `Schema_00_3_<lastStep>_iter<N>.csv` на `Schema_00_3_iter<N>.csv`. `lastStep` остаётся для `{LAST_STEP_NUMBER}` и отбора строк. `GetNextIterationNumber` (`Prompt_00_3_iter`) теперь совпадает с именем, `N` растёт. Архивация `Prompt_00_3_` / `Schema_00_3_` работает. Обновлены `docs/Spec_Dispatcher.md`, `docs/Project_Map.md`, `docs/Spec_Optimization.md`.

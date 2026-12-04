@@ -178,6 +178,7 @@
 | `FIX-23` | `Mod_Prompt.bas` | Использование константы `PROMPT_EXT`... | ❌ Отменено | 2026-11-26 | - |
 | `FIX-PARSER-UA-INDEX` | `Mod_Prompt.bas` | Исправить критическую ошибку `Subscript out of range` в функции `GetPromptProfile`: заменить составные условия `And`/`Or` на вложенные `If` для защиты от обращения к несуществующим элементам массива `parts` (VBA не поддерживает short-circuit evaluation). | ✅ Выполнено | 2026-11-30 | - |
 | `FIX-L2-STEP-PROMPT` | `Mod_Prompt.bas` | Восстановить и доработать генерацию промта шага v1: исправить порядок проверок в `BuildSchemaCsvFragment`, добавить `MakeNextStepPrompt_FromSheet`, переименовать файлы (`Prompt_step_NN`, `Schema_step_NN`), создать процедуры `CreateEmptyAnswerFile` и `CreateStepAnswerFiles`. | ✅ Выполнено | 2026-11-30 | — |
+| `FIX-MOD-PATTERNS-ENCODING` | `Mod_Patterns.bas` | Восстановлена кодировка `Mod_Patterns.bas`: устранено двойное UTF-8-моджибаке; файл перезаписан UTF-8 no BOM; код не менялся; `U+FFFD=0`; `git diff --check` чисто. | ✅ Выполнено | 2026-12-04 | — |
 | `W-PROMPT-00_2-CLEANUP` | `prompts/prompt_step_00_2_template.md` | Косметическая зачистка чек-листов... | ✅ Выполнено | 2026-11-17 | - |
 | `W-PROMPT-00_2-K-DEFINITION-FIX` | `prompts/prompt_step_00_2_template.md` | Предельно ужесточено определение K... | ✅ Выполнено | 2026-11-17 | - |
 | `W-PROMPT-00_2-K1-FIX` | `prompts/prompt_step_00_2_template.md` | Исключение одиночных типов (K=1)... | ✅ Выполнено | 2026-11-17 | - |
