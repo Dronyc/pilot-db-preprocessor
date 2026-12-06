@@ -2455,19 +2455,40 @@ Private Sub MakeNextStepPrompt_FromSheet()
     If descFile = "" Then descFile = "нет"
     
     Dim configFile As String
+    Dim configFileName As String
     configFile = Mod_Util.FindConfigFile(pathConfig)
-    If configFile = "" Then configFile = "нет"
-    
+    configFileName = ""
+    If configFile <> "" Then
+        ' В промт подставляем только имя файла, не полный путь.
+        configFileName = Mid$(configFile, InStrRev(configFile, "\") + 1)
+    End If
+    If configFileName = "" Then configFileName = "нет"
+
     Dim addFilesList As String
     addFilesList = ListFolderFiles(pathAdd)
     If addFilesList = "" Then addFilesList = "нет"
-    
+
+    ' project_settings.md: `{{СПИСОК_БАЗОВЫХ_ТИПОВ}} = <имя>` (несколько строк - склеиваются LoadProjectSettings).
+    Dim settingsValues As Object
+    Dim settingsPath As String
+    Dim basicTypes As String
+    Set settingsValues = CreateObject("Scripting.Dictionary")
+    settingsValues.CompareMode = vbBinaryCompare
+    settingsPath = FindProjectSettingsPath(root)
+    LoadProjectSettings settingsValues, settingsPath
+    basicTypes = ""
+    If settingsValues.Exists("{{СПИСОК_БАЗОВЫХ_ТИПОВ}}") Then
+        basicTypes = CStr(settingsValues("{{СПИСОК_БАЗОВЫХ_ТИПОВ}}"))
+    End If
+    Set settingsValues = Nothing
+
     result = ReplaceIfPresent(result, "{{NN}}", nextStep)
     result = ReplaceIfPresent(result, "{{ИМЯ_ШАГА}}", stepName)
     result = ReplaceIfPresent(result, "{{СТРУКТУРА_ФАЙЛ}}", schemaFileName)
     result = ReplaceIfPresent(result, "{{ОПИСАНИЕ_ФАЙЛ}}", descFile)
-    result = ReplaceIfPresent(result, "{{КОНФИГУРАЦИЯ_ФАЙЛ}}", configFile)
+    result = ReplaceIfPresent(result, "{{КОНФИГУРАЦИЯ_ФАЙЛ}}", configFileName)
     result = ReplaceIfPresent(result, "{{ФАЙЛЫ_ДОП_ДАННЫХ}}", addFilesList)
+    result = ReplaceIfPresent(result, "{{СПИСОК_БАЗОВЫХ_ТИПОВ}}", basicTypes)
     
     Dim stepPromptPath As String
     stepPromptPath = stepFolder & "\Prompt_step_" & nextStep & PROMPT_EXT
@@ -2482,6 +2503,7 @@ Private Sub MakeNextStepPrompt_FromSheet()
     SaveTextFileUtf8 stepPromptPath, result
     
     CreateStepAnswerFiles stepFolder, nextStep
+    CopyAttributeParamsExamples root, stepFolder
 
     If Not wasOpen Then schemaWb.Close SaveChanges:=False
     
@@ -4474,6 +4496,45 @@ Public Sub CreateEmptyAnswerFile(ByVal promptFilePath As String)
     Else
         Mod_Util.WriteLog "Файл ответа уже существует, пропускаем: " & answerFileName
     End If
+End Sub
+
+' Копирует `attribute_params_examples.md` (справочник образцов «Дополнительных
+' параметров») в папку шага. Ищет в `04_Промты\Шаблоны\reference`,
+' `04_Промты\Шаблоны`, `Шаблоны\reference`, `Шаблоны`. Ошибки не прерывают
+' генерацию промта; коды P006/P005 из единого реестра.
+Private Sub CopyAttributeParamsExamples(ByVal root As String, ByVal stepFolder As String)
+    Dim sourceFile As String
+    Dim destFile As String
+
+    On Error GoTo ErrHandler
+
+    sourceFile = root & "\04_Промты\Шаблоны\reference\attribute_params_examples.md"
+    If Not FileExistsSafe(sourceFile) Then sourceFile = root & "\04_Промты\Шаблоны\attribute_params_examples.md"
+    If Not FileExistsSafe(sourceFile) Then sourceFile = root & "\Шаблоны\reference\attribute_params_examples.md"
+    If Not FileExistsSafe(sourceFile) Then sourceFile = root & "\Шаблоны\attribute_params_examples.md"
+
+    If Not FileExistsSafe(sourceFile) Then
+        Mod_Util.WriteWarning "P006", "CopyAttributeParamsExamples: файл attribute_params_examples.md не найден."
+        Exit Sub
+    End If
+
+    destFile = stepFolder & "\attribute_params_examples.md"
+
+    On Error Resume Next
+    FileCopy sourceFile, destFile
+    If Err.Number <> 0 Then
+        Mod_Util.WriteWarning "P005", "CopyAttributeParamsExamples: не удалось скопировать '" & _
+            sourceFile & "' в '" & destFile & "'. Ошибка: " & Err.Description
+    Else
+        Mod_Util.WriteLog "CopyAttributeParamsExamples: скопирован attribute_params_examples.md в " & stepFolder
+    End If
+    Err.Clear
+    On Error GoTo 0
+    Exit Sub
+
+ErrHandler:
+    Mod_Util.WriteWarning "P005", "CopyAttributeParamsExamples: ошибка. " & Err.Description
+    Err.Clear
 End Sub
 
 Private Sub CreateStepAnswerFiles(ByVal stepFolder As String, ByVal nextStep As String)

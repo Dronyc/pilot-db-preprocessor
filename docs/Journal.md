@@ -25,6 +25,20 @@
 
 ## Записи
 
+### 2026-12-07 — W-PROMPT-STEP-V1-CONFIG-BASIC-TYPES — Конфигурация, базовые типы и образцы атрибутов в промте шага
+- **Статус:** выполнено.
+- **Что сделано:**
+  1. `Mod_Prompt.MakeNextStepPrompt_FromSheet` (кнопка 7): `{{КОНФИГУРАЦИЯ_ФАЙЛ}}` заменяется только именем файла `.xml/.txt` из `Mod_Util.FindConfigFile`, не полным путём; `{{СПИСОК_БАЗОВЫХ_ТИПОВ}}` заполняется `LoadProjectSettings` из `project_settings.md`.
+  2. После `CreateStepAnswerFiles` вызывается `CopyAttributeParamsExamples`: `attribute_params_examples.md` копируется `FileCopy` в `<stepFolder>\attribute_params_examples.md`.
+  3. `FindProjectSettingsPath` оставлен с 4 местами; временно добавленный 5-й кандидат `<ProjectRoot>\02_Подготовка данных\03_Конфигурация\project_settings.md` отменён. `project_settings_fragment.md` не используется.
+  4. `prompts/prompt_step_template_v1.md` в текущем дереве обновлён: `attribute_params_examples.md`, без `{{ДЕКОМПОЗИЦИЯ_ШАГОВ}}`, `{{ТЕКУЩИЙ_ШАГ}}`, `{{РЕЕСТР_ТИПОВ}}`, `{{РЕЕСТР_ПОКРЫТИЯ}}`.
+- **Кто:** Исполнитель.
+- **Как проверялось:** `Debug → Compile VBAProject` прошла; `git diff --check`; `git diff`. Отдельно `{{СПИСОК_ВХОДОВ}}` кодом в `MakeNextStepPrompt_FromSheet` не заполняется.
+- **Принятые решения:** `{{СПИСОК_БАЗОВЫХ_ТИПОВ}}` читается из `project_settings.md` `{{СПИСОК_БАЗОВЫХ_ТИПОВ}} = <имя>`, ключ `vbBinaryCompare`; `project_settings_fragment.md` не алиас. `{{КОНФИГУРАЦИЯ_ФАЙЛ}}` — `Mid$(..., InStrRev(..., "\\") + 1)`.
+- **Открытые вопросы:** `{{СПИСОК_ВХОДОВ}}` остаётся задачей `W-ANALYTIC-02-PROMPT-V1-PLACEHOLDERS`, если она есть в актуальном шаблоне; `W-ANALYTIC-02` не закрыта.
+- **Служебные файлы:** `docs/Journal.md`, `docs/Spec_Optimization.md`, `docs/Project_Map.md`, `prompts/CHANGELOG.md`. Новых кодов ошибок нет; `P005/P006`.
+- **SHA:** не заполняется.
+
 ### 2026-12-04 — FIX-MOD-PATTERNS-ENCODING — Восстановление кодировки Mod_Patterns
 - Статус: выполнено.
 - Что сделано: `Mod_Patterns.bas` восстановлен из повреждённого UTF-8-моджибаке и перезаписан как UTF-8 no BOM; код VBA не менялся; кириллица в строковых константах, комментариях, предзаполнении и Validation восстановлена.

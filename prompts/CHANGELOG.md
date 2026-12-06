@@ -2,6 +2,11 @@
 
 Формат записи: `ГГГГ-ММ-ДД — <промт> — <краткое описание>`. Записи не редактируются (append-only). Старые промты не удаляются — новые версии добавляются отдельными файлами.
 
+## 2026-12-07 — prompt_step_template_v1.md — синхронизация с подстановкой шага
+
+- **Что сделано:** в блоке 3.5 `attribute_params_examples.md` указан как `attribute_params_examples.md`, а не `prompts/reference/attribute_params_examples.md`, потому что файл копируется `CopyAttributeParamsExamples` в `stepFolder`. Убраны `{{ДЕКОМПОЗИЦИЯ_ШАГОВ}}`, `{{ТЕКУЩИЙ_ШАГ}}`, `{{РЕЕСТР_ТИПОВ}}`, `{{РЕЕСТР_ПОКРЫТИЯ}}` из текущего шаблона. `{{СПИСОК_БАЗОВЫХ_ТИПОВ}}` заполняется `MakeNextStepPrompt_FromSheet` из `project_settings.md`.
+- **Связанные изменения:** `Mod_Prompt.MakeNextStepPrompt_FromSheet`, `Mod_Prompt.CopyAttributeParamsExamples`.
+
 ## 2026-10-30 — Промты №0.1, №0.2, №0.3 — стабилизированы после отладки
 
 - **Что сделано:** Промт №0 разделён на три независимых промта:
