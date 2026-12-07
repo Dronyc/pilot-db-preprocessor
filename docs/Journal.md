@@ -25,6 +25,20 @@
 
 ## Записи
 
+### 2026-12-07 — W-PROMPT-STEP-V1-TYPE-LIST — `{{СПИСОК_ТИПОВ_ШАГА}}` в `MakeNextStepPrompt_FromSheet`
+- **Статус:** выполнено.
+- **Что сделано:**
+  1. `MakeNextStepPrompt_FromSheet` заполняет `{{СПИСОК_ТИПОВ_ШАГА}}` значением `stepTypeReference`, а не перечнем типов.
+  2. `stepTypeReference` содержит ссылку на `schemaFileName`, то есть `Schema_step_<NN>.csv`, и условие использовать строки `№шага/подшага` текущего `nextStep`.
+  3. Подстановка выполняется `ReplaceIfPresent(..., "{{СПИСОК_ТИПОВ_ШАГА}}", stepTypeReference)`.
+  4. В `prompts/prompt_step_template_v1.md` остаётся одно заполняемое вхождение `{{СПИСОК_ТИПОВ_ШАГА}}` в блоке 6. Во вводной таблице указано `см. блок 6`. Добавлено правило `Упоминания зависимостей...`.
+- **Кто:** Исполнитель.
+- **Как проверялось:** `git diff --check`. Актуальный VBA-код подключён к временной копии книги. `StepValueMatches`: `00.1` self=true, other=false; integer match=true. `BuildStepTypeListFromSheet(ws, "00.1")`. На реальной `Адаптированная_структура_*.xlsx`. `Schema_step_00.1.csv`. `actual_count=37`, `expected_count=37`, `missing=0`, `extra=0`, `order_identical=True`. Отдельно проверено: одно вхождение `{{СПИСОК_ТИПОВ_ШАГА}}`, `rendered_placeholders=0`, `schema_reference=true`, `no_type_list_inserted=true`, `wrong_placeholder=0`. **Осталось проверить пользователем:** `Debug → Compile VBAProject`.
+- **Принятые решения:** `{{СПИСОК_ТИПОВ_ШАГА}}` заполняется ссылкой на `Schema_step_<NN>.csv`, сам перечень типов в промт не дублируется.
+- **Открытые вопросы:** `Debug → Compile VBAProject` в этой сессии не выполнен. `BuildStepTypeListFromSheet` пока не вызывается из рабочего кода (использовалась только проверка на копии книги). `StepNumToLong` остался в `BuildRegistryBlock` и фильтрации корректировок, поэтому подшаги там по-прежнему сравниваются как 0 (вне скоупа задачи). `StepValueMatches` для подшагов сравнивает строки точно (`00.1` ≠ `0.1`) и не раскрывает диапазоны вида `00.1/00.2`.
+- **Следующий шаг:** проверить компиляцию, затем оформить PR.
+- **SHA:** не заполняется.
+
 ### 2026-12-07 — W-PROMPT-STEP-V1-CONFIG-BASIC-TYPES — Конфигурация, базовые типы и образцы атрибутов в промте шага
 - **Статус:** выполнено.
 - **Что сделано:**

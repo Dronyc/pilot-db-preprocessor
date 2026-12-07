@@ -1208,6 +1208,56 @@ End Function
 ' адаптированной структуры, напр. "Папка", "Проект").
 ' Если колонки "Шаг" в структуре нет - WriteWarning и пустая строка
 ' (плейсхолдер получит маркер "[НЕ ЗАПОЛНЕНО]", блок 2 - маркер-страховку).
+' Формирует {{СПИСОК_ТИПОВ_ШАГА}} из уже открытого листа адаптированной
+' структуры. В отличие от BuildStepTypeList не ищет другой артефакт в
+' 02_Подготовка схемы. Отбор type definitions - по `StepValueMatches`;
+' зависимости в `Входит в`, `Состоит из`, `Паттерн`, `Аномалия` не загружаются
+' отдельными строками, если их `№шага/подшага` не совпадает с nn.
+Private Function BuildStepTypeListFromSheet(ByVal ws As Worksheet, ByVal nn As String) As String
+    Dim lastRow As Long
+    Dim r As Long
+    Dim colStep As Long
+    Dim colVis As Long
+    Dim colCat As Long
+    Dim stepVal As String
+    Dim visName As String
+    Dim typeVal As String
+    Dim res As String
+
+    BuildStepTypeListFromSheet = ""
+    On Error GoTo ErrHandler
+
+    If ws Is Nothing Then Exit Function
+
+    colStep = FindColumn(ws, COL_STEP_NUM)
+    colVis = FindColumn(ws, COL_VIS_NAME)
+    colCat = FindColumn(ws, COL_CATEGORY)
+
+    If colStep <= 0 Or colVis <= 0 Then Exit Function
+
+    lastRow = ws.Cells(ws.Rows.Count, colStep).End(xlUp).row
+
+    For r = 2 To lastRow
+        stepVal = Trim$(CStr(ws.Cells(r, colStep).value))
+        If StepValueMatches(stepVal, nn) Then
+            visName = Trim$(CStr(ws.Cells(r, colVis).value))
+            typeVal = ""
+            If colCat > 0 Then typeVal = Trim$(CStr(ws.Cells(r, colCat).value))
+            If visName <> "" And typeVal <> "" Then
+                If res <> "" Then res = res & vbCrLf
+                res = res & visName & " | " & typeVal
+            End If
+        End If
+    Next r
+
+    BuildStepTypeListFromSheet = res
+    Exit Function
+
+ErrHandler:
+    Mod_Util.WriteError "P002", "BuildStepTypeListFromSheet: ошибка. " & Err.Description
+    Err.Clear
+End Function
+
 Private Function BuildStepTypeList(ByVal root As String, ByVal nn As String) As String
     Dim wb As Workbook
     Dim ws As Worksheet
@@ -1386,31 +1436,68 @@ Private Function GetSchemaArtifactWorkbook(ByVal root As String, _
     Set GetSchemaArtifactWorkbook = wb
 End Function
 
-' Совпадает ли значение колонки "Шаг" с номером NN: точное число ("05"),
-' либо диапазон с префиксом ("05/06", "5-6"). leading zero не значим.
+' Проверяет, состоит ли строка только из цифр, и преобразует её в Long.
+' Пустые строки, десятичные точки, буквы и переполнение - False.
+Private Function TryStepNumToLong(ByVal s As String, ByRef value As Long) As Boolean
+    Dim trimmed As String
+    Dim i As Long
+
+    value = 0
+    TryStepNumToLong = False
+    trimmed = Trim$(s)
+    If trimmed = "" Then Exit Function
+
+    For i = 1 To Len(trimmed)
+        If InStr("0123456789", Mid$(trimmed, i, 1)) = 0 Then Exit Function
+    Next i
+
+    On Error Resume Next
+    Err.Clear
+    value = CLng(trimmed)
+    TryStepNumToLong = (Err.Number = 0)
+    Err.Clear
+    On Error GoTo 0
+    If Not TryStepNumToLong Then value = 0
+End Function
+
+' Совпадает ли значение колонки "Шаг" с номером NN.
+' Для целых NN: точное число ("05"), либо диапазон "NN/MM", "NN-MM";
+' leading zero не значим. Для подшагов (например, "00.1") - точное совпадение.
 Private Function StepValueMatches(ByVal stepVal As String, ByVal nn As String) As Boolean
-    Dim plainNN As String
-    Dim plainVal As String
+    Dim nnLong As Long
+    Dim valLong As Long
     Dim sepPos As Long
+    Dim leftLong As Long
+    Dim rightLong As Long
 
     StepValueMatches = False
-    plainNN = CStr(StepNumToLong(nn))
-    If plainNN = "" Then Exit Function
-    If stepVal = "" Then Exit Function
+    stepVal = Trim$(stepVal)
+    nn = Trim$(nn)
+    If stepVal = "" Or nn = "" Then Exit Function
 
-    plainVal = CStr(StepNumToLong(stepVal))
-    If plainVal = plainNN Then
-        StepValueMatches = True
+    ' Не использовать CLng для нецелых NN: ошибка преобразования не означает,
+    ' что номер шага совпал. Подшаги с точкой сравниваются как строки.
+    If Not TryStepNumToLong(nn, nnLong) Then
+        StepValueMatches = (StrComp(stepVal, nn, vbBinaryCompare) = 0)
         Exit Function
     End If
 
-    ' диапазоны "NN/MM" и "NN-MM": принадлежность, если NN - граница
+    If TryStepNumToLong(stepVal, valLong) Then
+        StepValueMatches = (valLong = nnLong)
+        Exit Function
+    End If
+
+    ' Диапазоны "NN/MM" и "NN-MM": принадлежность, если NN - граница
     sepPos = 0
     If InStr(stepVal, "/") > 0 Then sepPos = InStr(stepVal, "/")
     If sepPos = 0 And InStr(stepVal, "-") > 0 Then sepPos = InStr(stepVal, "-")
     If sepPos > 1 Then
-        If CStr(StepNumToLong(Left$(stepVal, sepPos - 1))) = plainNN Then StepValueMatches = True
-        If CStr(StepNumToLong(Mid$(stepVal, sepPos + 1))) = plainNN Then StepValueMatches = True
+        If TryStepNumToLong(Left$(stepVal, sepPos - 1), leftLong) Then
+            If leftLong = nnLong Then StepValueMatches = True
+        End If
+        If TryStepNumToLong(Mid$(stepVal, sepPos + 1), rightLong) Then
+            If rightLong = nnLong Then StepValueMatches = True
+        End If
     End If
 End Function
 
@@ -2436,8 +2523,9 @@ Private Sub MakeNextStepPrompt_FromSheet()
     End If
     
     Dim result As String
+    Dim stepTypeReference As String
     result = template
-    
+
     Dim stepName As String: stepName = ""
     Dim colVisName As Long: colVisName = FindColumn(ws, COL_VIS_NAME)
     If colVisName > 0 And colStepNum > 0 Then
@@ -2482,6 +2570,11 @@ Private Sub MakeNextStepPrompt_FromSheet()
     End If
     Set settingsValues = Nothing
 
+    ' Не дублировать перечень типов в промте: полный список текущего шага
+    ' уже подставлен в {{СТРУКТУРА_ФАЙЛ}} (Schema_step_<NN>.csv).
+    stepTypeReference = "См. `" & schemaFileName & "`." & vbCrLf & _
+        "Использовать только строки `№шага/подшага` = `" & nextStep & "`."
+
     result = ReplaceIfPresent(result, "{{NN}}", nextStep)
     result = ReplaceIfPresent(result, "{{ИМЯ_ШАГА}}", stepName)
     result = ReplaceIfPresent(result, "{{СТРУКТУРА_ФАЙЛ}}", schemaFileName)
@@ -2489,6 +2582,7 @@ Private Sub MakeNextStepPrompt_FromSheet()
     result = ReplaceIfPresent(result, "{{КОНФИГУРАЦИЯ_ФАЙЛ}}", configFileName)
     result = ReplaceIfPresent(result, "{{ФАЙЛЫ_ДОП_ДАННЫХ}}", addFilesList)
     result = ReplaceIfPresent(result, "{{СПИСОК_БАЗОВЫХ_ТИПОВ}}", basicTypes)
+    result = ReplaceIfPresent(result, "{{СПИСОК_ТИПОВ_ШАГА}}", stepTypeReference)
     
     Dim stepPromptPath As String
     stepPromptPath = stepFolder & "\Prompt_step_" & nextStep & PROMPT_EXT
