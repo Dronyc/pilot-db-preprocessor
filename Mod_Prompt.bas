@@ -414,18 +414,24 @@ Private Function FolderExistsSafe(ByVal folderPath As String) As Boolean
     On Error GoTo 0
 End Function
 
-' Сохраняет строку в текстовый файл в кодировке UTF-8 БЕЗ BOM
-' (W-UTF8-EXPORT, W-PROMPT-00-REFINE п.5). Перезаписывает существующий
-' файл. Встроенный оператор Print # пишет в ANSI (Windows-1251), из-за
-' чего кириллица в промтах отображается как "кракозябры" в UTF-8
-' редакторах и на GitHub. Поэтому используется ADODB.Stream с
-' Charset = "utf-8". Стандартный WriteText через Charset="utf-8" может
-' добавить заголовок EF BB BF (BOM); чтобы этого избежать, содержимое
-' перед записью очищается от ведущего U+FEFF, а после сохранения файл
-' перечитывается в байтовый поток и, при наличии BOM, перезаписывается
-' без первых трёх байт. При ошибке записи - запись в лог (код P005)
-' и возврат без прерывания вызывающей процедуры.
-Public Sub SaveTextFileUtf8(ByVal filePath As String, ByVal content As String)
+' Сохраняет строку в текстовый файл в кодировке UTF-8.
+' По умолчанию - БЕЗ BOM (W-UTF8-EXPORT, W-PROMPT-00-REFINE п.5):
+' промты (.txt/.md) читаются ИИ и редакторами, BOM в начале промта
+' нежелателен. Перезаписывает существующий файл. Встроенный оператор
+' Print # пишет в ANSI (Windows-1251), из-за чего кириллица в промтах
+' отображается как "кракозябры" в UTF-8 редакторах и на GitHub, поэтому
+' используется ADODB.Stream с Charset = "utf-8". Стандартный WriteText
+' через Charset="utf-8" может добавить заголовок EF BB BF (BOM); чтобы
+' этого избежать, содержимое перед записью очищается от ведущего U+FEFF,
+' а после сохранения файл перечитывается в байтовый поток и, при наличии
+' BOM, перезаписывается без первых трёх байт.
+' W-CSV-UTF8-BOM: для CSV-артефактов (withBom = True) BOM СОХРАНЯЕТСЯ -
+' Excel открывает CSV без BOM как ANSI (Windows-1251) и показывает
+' кириллицу "кракозябрами". Промты сохраняются без BOM (withBom = False).
+' При ошибке записи - запись в лог (код P005) и возврат без прерывания
+' вызывающей процедуры.
+Public Sub SaveTextFileUtf8(ByVal filePath As String, ByVal content As String, _
+                            Optional ByVal withBom As Boolean = False)
     On Error GoTo ErrHandler
 
     Dim stream As Object
@@ -443,8 +449,12 @@ Public Sub SaveTextFileUtf8(ByVal filePath As String, ByVal content As String)
     stream.Close
     Set stream = Nothing
 
-    ' Вырезаем BOM (EF BB BF), если он всё же был добавлен при записи.
-    StripUtf8Bom filePath
+    ' BOM: для CSV гарантируем наличие (Excel), для промтов - вырезаем.
+    If withBom Then
+        EnsureUtf8Bom filePath
+    Else
+        StripUtf8Bom filePath
+    End If
     Exit Sub
 
 ErrHandler:
@@ -508,6 +518,72 @@ ErrHandler:
     If Not bin Is Nothing Then
         If bin.State = 1 Then bin.Close   ' adStateOpen
         Set bin = Nothing
+    End If
+End Sub
+
+' W-CSV-UTF8-BOM: гарантирует наличие UTF-8 BOM (байты EF BB BF) в начале
+' файла filePath. Нужен для CSV-артефактов: Excel открывает CSV без BOM
+' как ANSI (Windows-1251) и показывает кириллицу "кракозябрами".
+' Реализация через ADODB.Stream (бинарный режим). Если BOM уже есть -
+' файл не перезаписывается. При любой ошибке файл остаётся как есть.
+Private Sub EnsureUtf8Bom(ByVal filePath As String)
+    Dim bytes() As Byte
+    Dim bom(0 To 2) As Byte
+    Dim bin As Object
+    Dim out As Object
+    Dim body As Variant
+
+    On Error GoTo ErrHandler
+
+    If Dir(filePath, vbNormal) = "" Then Exit Sub
+
+    Set bin = CreateObject("ADODB.Stream")
+    bin.Type = 1                    ' adTypeBinary
+    bin.Open
+    bin.LoadFromFile filePath
+
+    If bin.Size >= 3 Then
+        bin.Position = 0
+        bytes = bin.Read(3)
+        If bytes(0) = &HEF And bytes(1) = &HBB And bytes(2) = &HBF Then
+            ' BOM уже на месте - перезапись не нужна.
+            bin.Close
+            Set bin = Nothing
+            Exit Sub
+        End If
+    End If
+
+    ' BOM отсутствует: перечитываем тело с начала и пишем BOM + тело.
+    bin.Position = 0
+    If bin.Size > 0 Then body = bin.Read(bin.Size)
+    bin.Close
+    Set bin = Nothing
+
+    bom(0) = &HEF
+    bom(1) = &HBB
+    bom(2) = &HBF
+
+    Set out = CreateObject("ADODB.Stream")
+    out.Type = 1                    ' adTypeBinary
+    out.Open
+    out.Write bom
+    If IsArray(body) Then
+        If UBound(body) >= 0 Then out.Write body
+    End If
+    out.SaveToFile filePath, 2      ' adSaveCreateOverWrite
+    out.Close
+    Set out = Nothing
+    Exit Sub
+
+ErrHandler:
+    On Error Resume Next
+    If Not bin Is Nothing Then
+        If bin.State = 1 Then bin.Close   ' adStateOpen
+        Set bin = Nothing
+    End If
+    If Not out Is Nothing Then
+        If out.State = 1 Then out.Close
+        Set out = Nothing
     End If
 End Sub
 
@@ -2507,7 +2583,9 @@ Private Sub MakeNextStepPrompt_FromSheet()
     
     Dim schemaFileName As String
     schemaFileName = "Schema_step_" & nextStep & ".csv"
-    SaveTextFileUtf8 stepFolder & "\" & schemaFileName, csvContent
+    ' W-CSV-UTF8-BOM: CSV сохраняется с BOM - иначе Excel открывает UTF-8
+    ' как ANSI (Windows-1251) и показывает кириллицу "кракозябрами".
+    SaveTextFileUtf8 stepFolder & "\" & schemaFileName, csvContent, True
     Mod_Util.WriteLog "MakeNextStepPrompt_FromSheet: сохранена схема '" & schemaFileName & "', строк данных: " & dataRowCount
     
     Dim templatePath As String
@@ -4104,7 +4182,8 @@ Public Sub CommandGenerateTables()
         
         csvContent = BuildSchemaCsvFragment(wsSchema, "", 0)
         csvFileName = "Schema_00_2_iter" & CStr(nextIter) & ".csv"
-        SaveTextFileUtf8 fragmentsPath & "\" & csvFileName, csvContent
+        ' W-CSV-UTF8-BOM: CSV-фрагмент сохраняется с BOM (открытие в Excel).
+        SaveTextFileUtf8 fragmentsPath & "\" & csvFileName, csvContent, True
         
         result = template
         result = ReplaceIfPresent(result, "{SCHEMA_FILENAME}", csvFileName)
@@ -4164,7 +4243,8 @@ Public Sub CommandGenerateTables()
             Exit Sub
         End If
         csvFileName = "Schema_00_3_iter" & CStr(nextIter) & ".csv"
-        SaveTextFileUtf8 fragmentsPath & "\" & csvFileName, csvContent
+        ' W-CSV-UTF8-BOM: CSV-фрагмент сохраняется с BOM (открытие в Excel).
+        SaveTextFileUtf8 fragmentsPath & "\" & csvFileName, csvContent, True
         
         result = template
         result = ReplaceIfPresent(result, "{LAST_STEP_NUMBER}", lastStep)

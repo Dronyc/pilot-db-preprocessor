@@ -1,6 +1,6 @@
 # Спецификация оптимизации (Spec_Optimization.md)
 
-**Дата последнего обновления:** 2026-12-07
+**Дата последнего обновления:** 2026-12-08
 
 **Сводка:** 🔴 Критических: 1 | 🟠 Высоких: 1 | 🟡 Средних: 2 | 🟢 Низких/Backlog: 2 | В работе: 0
 
@@ -79,6 +79,7 @@
 
 | ID | Модуль | Описание | Статус | Дата | SHA |
 |---|---|---|---|---|---|
+| `FIX-CSV-UTF8-BOM` | `Mod_Prompt.bas` (`SaveTextFileUtf8`, `EnsureUtf8Bom`), `docs/Spec_Dispatcher.md`, `docs/Project_Map.md`, `docs/Journal.md` | CSV-артефакты (`Schema_step_<NN>.csv` кнопки 7 и `Schema_00_2_iter<N>.csv` / `Schema_00_3_iter<N>.csv` кнопки 5) сохраняются в UTF-8 **с BOM**: Excel открывает CSV без BOM как ANSI (Windows-1251) и показывает кириллицу «кракозябрами». Промты (`.txt`/`.md`) по-прежнему UTF-8 без BOM. | ✅ Выполнено | 2026-12-08 | — |
 | `W-PROMPT-STEP-V1-TYPE-LIST` | `Mod_Prompt.bas`, `prompts/prompt_step_template_v1.md`, `docs/Project_Map.md`, `prompts/CHANGELOG.md`, `docs/Journal.md`, `docs/Spec_Optimization.md` | `{{СПИСОК_ТИПОВ_ШАГА}}` в блоке 6 заполняется ссылкой на `Schema_step_<NN>.csv` (`schemaFileName`), перечень типов не дублируется. `StepValueMatches` для подшагов сравнивает точное значение (без ложного совпадения через `CLng`), для целых шагов сохранены диапазоны `NN/MM` и `NN-MM`. `BuildStepTypeListFromSheet` собирает блок 6 из уже открытого листа. В шаблоне одно заполняемое вхождение в блоке 6; во вводной таблице `см. блок 6`. | ✅ Выполнено | 2026-12-07 | — |
 | `W-PROMPT-STEP-V1-CONFIG-BASIC-TYPES` | `Mod_Prompt.bas`, `prompts/prompt_step_template_v1.md`, `docs/Project_Map.md`, `prompts/CHANGELOG.md` | В `MakeNextStepPrompt_FromSheet`: `{{КОНФИГУРАЦИЯ_ФАЙЛ}}` только имя файла; `{{СПИСОК_БАЗОВЫХ_ТИПОВ}}` из `project_settings.md` через `LoadProjectSettings`; копирование `attribute_params_examples.md` в папку шага. `FindProjectSettingsPath` оставлен 4 места; временный 5-й кандидат `02_Подготовка данных\03_Конфигурация\project_settings.md` отменён. `{{СПИСОК_ВХОДОВ}}` не закрыто. | ✅ Выполнено | 2026-12-07 | — |
 | `W-ROLES-TERMS` | `docs/Roles.md`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/Handoff.md`, `docs/Journal.md`, `docs/Spec_Dispatcher.md`, `docs/Data_Schema.md`, `docs/Project_Map.md`, `README.md`, `.github/PULL_REQUEST_TEMPLATE.md` | Единая терминология ролей: создан `docs/Roles.md` (роль → текущая модель, уровни Оркестратора L1/L2 и чаты-исполнители), имена моделей заменены ролями в служебных документах, исправлен сценарий PR (PR может создать Исполнитель или Владелец; слияние/отмена — за Владельцем), в формы B/C/D добавлены базовый коммит, изменённые файлы и проверка DoD. Исторические записи не переписаны. | ✅ Выполнено | 2026-12-02 | — |

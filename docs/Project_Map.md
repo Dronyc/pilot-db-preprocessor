@@ -146,7 +146,7 @@
 - Генерация промтов 00_2 и 00_3 с итерациями (`CommandGenerateTables`).
 - Парсинг ответов ИИ с автоопределением формата (`CommandParseAiResponse`).
 - Генерация промтов шагов без `Шаги.txt` (`MakeNextStepPrompt_Click`).
-- Чтение и запись текстовых файлов в UTF-8.
+- Чтение и запись текстовых файлов в UTF-8: промты (`.txt`/`.md`) — без BOM; CSV-артефакты (`Schema_step_<NN>.csv`, `Schema_00_2_iter<N>.csv`, `Schema_00_3_iter<N>.csv`) — с BOM (W-CSV-UTF8-BOM), иначе Excel открывает их как ANSI и показывает кириллицу «кракозябрами».
 
 ### Mod_Folders
 - Создание структуры папок.
